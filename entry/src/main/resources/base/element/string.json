@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "水印相机"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "拍摄时用于在水印中记录拍摄地点"
+    },
+    {
+      "name": "camera_permission_reason",
+      "value": "用于拍摄照片并添加水印"
+    }
+  ]
+}

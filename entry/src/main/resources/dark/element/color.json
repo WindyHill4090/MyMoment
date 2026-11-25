@@ -1,0 +1,64 @@
+﻿{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#000000"
+    },
+    {
+      "name": "page_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "surface_bg",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "surface_alt",
+      "value": "#2C2C2E"
+    },
+    {
+      "name": "input_bg",
+      "value": "#2C2C2E"
+    },
+    {
+      "name": "text_primary",
+      "value": "#F1F1F1"
+    },
+    {
+      "name": "text_secondary",
+      "value": "#A8A8AD"
+    },
+    {
+      "name": "text_tertiary",
+      "value": "#7A7A80"
+    },
+    {
+      "name": "accent",
+      "value": "#0A84FF"
+    },
+    {
+      "name": "on_accent",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "danger",
+      "value": "#FF6B6D"
+    },
+    {
+      "name": "divider",
+      "value": "#3A3A3C"
+    },
+    {
+      "name": "camera_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "glass_bg",
+      "value": "#E61C1C1E"
+    },
+    {
+      "name": "glass_border",
+      "value": "#26FFFFFF"
+    }
+  ]
+}
