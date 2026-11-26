@@ -1,56 +1,56 @@
 {
-  "app": {
-    "signingConfigs": [
+  app: {
+    signingConfigs: [
       {
         "name": "default",
         "type": "HarmonyOS",
         "material": {
           "certpath": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001B003C6C28B93BF6B5F84996BEA12C23BE939F215BD233D852086351B07DAB1F1039C8A34B6823C7",
+          "keyPassword": "0000001B2AE5C7C690F0B7FE733F1E422C8D0F82D7ADABF8ED2E369B969FB13980FD194850F48A4078473A",
           "profile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p12",
-          "storePassword": "0000001BC6734F3556E3472077FBEE5B9BFA719EDC0E8B5F10E5CA6969841EC2AC6BEB69873A72255B4B00"
+          "storePassword": "0000001BF04760E2A44FADA945B9C91FB72B4447002910960840DFE13CA4B9E96806F869F588FB60201639"
         }
       }
     ],
-    "products": [
+    products: [
       {
-        "name": "default",
-        "signingConfig": "default",
-        "targetSdkVersion": "26.0.0",
-        "compatibleSdkVersion": "26.0.0",
-        "runtimeOS": "HarmonyOS",
-        "buildOption": {
-          "strictMode": {
-            "caseSensitiveCheck": true,
-            "useNormalizedOHMUrl": true
-          }
-        }
-      }
+        name: 'default',
+        signingConfig: 'default',
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '26.0.0',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+      },
     ],
-    "buildModeSet": [
+    buildModeSet: [
       {
-        "name": "debug",
+        name: 'debug',
       },
       {
-        "name": "release"
-      }
-    ]
+        name: 'release',
+      },
+    ],
   },
-  "modules": [
+  modules: [
     {
-      "name": "entry",
-      "srcPath": "./entry",
-      "targets": [
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
         {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
-      ]
-    }
-  ]
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
 }
