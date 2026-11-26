@@ -7,11 +7,11 @@
         "material": {
           "certpath": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001B4107B2E0D40B28794D2BA260367BCF96BE2A52CD0FD91EF738D9267F00C39F93A10B0098FA6CE4",
+          "keyPassword": "0000001B003C6C28B93BF6B5F84996BEA12C23BE939F215BD233D852086351B07DAB1F1039C8A34B6823C7",
           "profile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p12",
-          "storePassword": "0000001B6FCD53BD8771FAA2E5C1008431A2EF831189E683E38E5200E3B198FC4CF3F8AA54D3F2E95ED37E"
+          "storePassword": "0000001BC6734F3556E3472077FBEE5B9BFA719EDC0E8B5F10E5CA6969841EC2AC6BEB69873A72255B4B00"
         }
       }
     ],
