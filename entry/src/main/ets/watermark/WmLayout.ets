@@ -11,9 +11,6 @@ export class WmLayout {
   static readonly ADDRESS_MAX_WIDTH_RATIO: number = 0.72;
   static readonly FIXED_PAD_RATIO: number = 0.012;
   static readonly FIXED_GAP_RATIO: number = 0.004;
-  static readonly FIXED_RADIUS_RATIO: number = 0.012;
-  static readonly FIXED_X_RATIO: number = 0.03;
-  static readonly FIXED_BOTTOM_RATIO: number = 0.14;
   // 企业 Logo 尺寸比例（相对照片宽度）。
   static readonly LOGO_SIZE_RATIO: number = 0.12;
   // 企业标识拖动范围上限（相对宽 / 高）。

@@ -11,6 +11,7 @@ import {
   WM_TEXT_COLORS,
   WM_TEXT_MAX_LENGTH
 } from '../watermark/WmSettingsStore';
+import { Haptics } from '../utils/Haptics';
 
 @Component
 export struct SettingsPanel {
@@ -158,6 +159,7 @@ export struct SettingsPanel {
         .fontColor(this.logoType === WmLogoType.LOGO ? $r('app.color.on_accent') : $r('app.color.text_primary'))
         .backgroundColor(this.logoType === WmLogoType.LOGO ? $r('app.color.accent') : $r('app.color.surface_alt'))
         .onClick(() => {
+          Haptics.tap();
           this.chooseLogoType(WmLogoType.LOGO);
         })
       Button('文字')
@@ -166,6 +168,7 @@ export struct SettingsPanel {
         .fontColor(this.logoType === WmLogoType.TEXT ? $r('app.color.on_accent') : $r('app.color.text_primary'))
         .backgroundColor(this.logoType === WmLogoType.TEXT ? $r('app.color.accent') : $r('app.color.surface_alt'))
         .onClick(() => {
+          Haptics.tap();
           this.chooseLogoType(WmLogoType.TEXT);
         })
     }
@@ -200,6 +203,7 @@ export struct SettingsPanel {
             .width('100%')
             .height(40)
             .onClick(() => {
+              Haptics.tap();
               this.pickLogo();
             })
           if (this.logoPath.length > 0) {
@@ -209,6 +213,7 @@ export struct SettingsPanel {
               .fontColor($r('app.color.danger'))
               .backgroundColor($r('app.color.surface_alt'))
               .onClick(() => {
+                Haptics.tap();
                 this.removeLogo();
               })
           }
@@ -325,6 +330,7 @@ export struct SettingsPanel {
               color: this.textColor === color ? $r('app.color.accent') : $r('app.color.divider')
             })
             .onClick(() => {
+              Haptics.tap();
               this.textColor = color;
               this.persist();
             })
@@ -390,6 +396,7 @@ export struct SettingsPanel {
         .fontColor($r('app.color.text_primary'))
         .backgroundColor($r('app.color.surface_alt'))
         .onClick(() => {
+          Haptics.tap();
           this.onReset();
         })
     }
@@ -458,6 +465,7 @@ export struct SettingsPanel {
           .height(32)
           .fontSize(13)
           .onClick(() => {
+            Haptics.tap();
             this.finish();
           })
       }

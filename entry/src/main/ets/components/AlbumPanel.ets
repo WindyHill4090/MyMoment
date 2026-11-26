@@ -3,6 +3,7 @@ import { uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { fileUri } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { Haptics } from '../utils/Haptics';
 
 @Component
 export struct AlbumPanel {
@@ -63,6 +64,7 @@ export struct AlbumPanel {
         Button('完成')
           .height(36)
           .onClick(() => {
+            Haptics.tap();
             this.onClose();
           })
       }
@@ -90,6 +92,7 @@ export struct AlbumPanel {
                   .objectFit(ImageFit.Cover)
                   .borderRadius(14)
                   .onClick(() => {
+                    Haptics.tap();
                     this.onPick(path);
                   })
                 Row({ space: 10 }) {
@@ -100,6 +103,7 @@ export struct AlbumPanel {
                     .fontColor($r('app.color.text_primary'))
                     .backgroundColor($r('app.color.surface_alt'))
                     .onClick(() => {
+                      Haptics.tap();
                       this.shareImage(path);
                     })
                   Button('删除')
@@ -109,6 +113,7 @@ export struct AlbumPanel {
                     .fontColor($r('app.color.danger'))
                     .backgroundColor($r('app.color.surface_alt'))
                     .onClick(() => {
+                      Haptics.tap();
                       this.confirmDelete(path);
                     })
                 }

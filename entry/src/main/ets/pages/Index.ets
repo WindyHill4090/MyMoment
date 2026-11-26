@@ -1,5 +1,6 @@
 ﻿import { router, curves, display } from '@kit.ArkUI';
 import { displaySync } from '@kit.ArkGraphics2D';
+import { sensor } from '@kit.SensorServiceKit';
 import { hdsEffect } from '@kit.UIDesignKit';
 import { camera } from '@kit.CameraKit';
 import { fileUri } from '@kit.CoreFileKit';
@@ -20,6 +21,7 @@ import { WmLayout } from '../watermark/WmLayout';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { AlbumPanel } from '../components/AlbumPanel';
 import { ConfirmPageParams } from './PageParams';
+import { Haptics } from '../utils/Haptics';
 
 interface FlyItemState {
   scale: number;
@@ -80,6 +82,8 @@ struct Index {
   @State splashVisible: boolean = true;
   @State splashOpacity: number = 1;
   @State splashBlur: number = 50;
+  @State splashIconScale: number = 0.86;
+  @State splashIconOpacity: number = 0;
   @State showAlbum: boolean = false;
   @State zoomRatio: number = 1;
   @State barW: number = 0;
@@ -87,6 +91,7 @@ struct Index {
   @State zoomMax: number = 1;
   @State rootW: number = 0;
   @State rootH: number = 0;
+  @State uiRotation: number = 0;
   @State flyStates: Array<FlyItemState> = createFlyStates();
 
   private appContext: Context | undefined = undefined;
@@ -99,6 +104,8 @@ struct Index {
   private boxH: number = 0;
   private textDragStartX: number = 0;
   private textDragStartY: number = 0;
+  private rotateStartAngle: number = 0;
+  private scaleStartValue: number = 1;
   private logoDragStartX: number = 0;
   private logoDragStartY: number = 0;
   private pinchStartZoom: number = 1;
@@ -116,6 +123,7 @@ struct Index {
 
 
   aboutToAppear(): void {
+    this.startRotationListener();
     const context = this.getUIContext().getHostContext();
     if (context === undefined) {
       return;
@@ -145,9 +153,49 @@ struct Index {
   aboutToDisappear(): void {
     this.pauseCamera();
     this.stopFlyIn();
+    this.stopRotationListener();
     if (this.splashTimer >= 0) {
       clearTimeout(this.splashTimer);
       this.splashTimer = -1;
+    }
+  }
+
+  private startRotationListener(): void {
+    try {
+      sensor.on(sensor.SensorId.GRAVITY, (data: sensor.GravityResponse) => {
+        this.updateUiRotation(data.x, data.y);
+      });
+    } catch (e) {
+    }
+  }
+
+  private stopRotationListener(): void {
+    try {
+      sensor.off(sensor.SensorId.GRAVITY);
+    } catch (e) {
+    }
+  }
+
+  private updateUiRotation(x: number, y: number): void {
+    const raw = 90 - Math.round(Math.atan2(y, -x) / Math.PI * 180);
+    const degree = raw >= 0 ? raw % 360 : raw % 360 + 360;
+    const nearest = (Math.round(degree / 90) * 90) % 360;
+    const angle = (360 - nearest) % 360;
+    let diff = Math.abs(degree - nearest);
+    if (diff > 180) {
+      diff = 360 - diff;
+    }
+    if (diff <= 35 && angle !== this.uiRotation) {
+      try {
+        this.getUIContext().animateTo({
+          duration: 200,
+          curve: Curve.EaseOut
+        }, () => {
+          this.uiRotation = angle;
+        });
+      } catch (e) {
+        this.uiRotation = angle;
+      }
     }
   }
 
@@ -155,14 +203,21 @@ struct Index {
     this.splashTimer = -1;
     this.startFlyIn();
     this.getUIContext().animateTo({
-      duration: 650,
-      curve: Curve.EaseOut,
+      duration: 520,
+      curve: Curve.EaseOut
+    }, () => {
+      this.splashOpacity = 0;
+      this.splashBlur = 0;
+    });
+    this.getUIContext().animateTo({
+      duration: 620,
+      curve: Curve.EaseInOut,
       onFinish: () => {
         this.splashVisible = false;
       }
     }, () => {
-      this.splashOpacity = 0;
-      this.splashBlur = 0;
+      this.splashIconScale = 10;
+      this.splashIconOpacity = 0;
     });
   }
 
@@ -406,26 +461,30 @@ struct Index {
     }
   }
 
-  private zoomEase(progress: number): number {
-    return progress * progress * progress * (progress * (progress * 6 - 15) + 10);
-  }
-
-  private pushZoomFrame(value: number): void {
-    this.zoomRatio = value;
-    this.cameraController.setZoomRatio(value);
-  }
-
   private animateZoomTo(ratio: number): void {
     const dest = WmUtils.clamp(ratio, this.zoomMin, this.zoomMax);
-    this.stopZoomAnimation();
     const start = this.zoomRatio;
     if (Math.abs(dest - start) < 0.01) {
       this.applyZoom(dest);
       return;
     }
-    const delta = Math.abs(dest - start);
-    const durationMs = Math.round(WmUtils.clamp(180 + delta * 90, 180, 520));
-    const durationNs = durationMs * 1000000;
+    const started = this.cameraController.smoothZoomTo(dest, (duration: number) => {
+      this.animateZoomBar(dest, duration);
+    });
+    if (!started) {
+      this.applyZoom(dest);
+    }
+  }
+
+  private animateZoomBar(dest: number, durationMs: number): void {
+    this.stopZoomAnimation();
+    const start = this.zoomRatio;
+    if (durationMs <= 0 || Math.abs(dest - start) < 0.001) {
+      this.zoomRatio = dest;
+      return;
+    }
+    const totalMs = Math.max(1, Math.round(durationMs * 1.2));
+    const durationNs = totalMs * 1000000;
     let fps = 60;
     try {
       fps = WmUtils.clamp(Math.round(display.getDefaultDisplaySync().refreshRate), 60, 120);
@@ -442,11 +501,10 @@ struct Index {
           startTs = info.timestamp;
         }
         const progress = WmUtils.clamp((info.timestamp - startTs) / durationNs, 0, 1);
-        const value = start + (dest - start) * this.zoomEase(progress);
-        this.pushZoomFrame(value);
+        this.zoomRatio = start + (dest - start) * this.zoomCurve(progress);
         if (progress >= 1) {
           this.stopZoomAnimation();
-          this.pushZoomFrame(dest);
+          this.zoomRatio = dest;
         }
       });
       sync.start();
@@ -457,14 +515,18 @@ struct Index {
     const startTime = Date.now();
     const interval = Math.max(6, Math.round(1000 / fps));
     this.zoomAnimTimer = setInterval(() => {
-      const progress = WmUtils.clamp((Date.now() - startTime) / durationMs, 0, 1);
-      const value = start + (dest - start) * this.zoomEase(progress);
-      this.pushZoomFrame(value);
+      const progress = WmUtils.clamp((Date.now() - startTime) / totalMs, 0, 1);
+      this.zoomRatio = start + (dest - start) * this.zoomCurve(progress);
       if (progress >= 1) {
         this.stopZoomAnimation();
-        this.pushZoomFrame(dest);
+        this.zoomRatio = dest;
       }
     }, interval);
+  }
+
+  private zoomCurve(progress: number): number {
+    const t = WmUtils.clamp(progress, 0, 1);
+    return 1 - (1 - t) * (1 - t) * (1 - t);
   }
 
   private zoomPresets(): Array<number> {
@@ -590,6 +652,7 @@ struct Index {
   private onGlowTouch(key: string, event: TouchEvent): void {
     if (event.type === TouchType.Down) {
       this.pressedKey = key;
+      Haptics.tap();
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
       this.pressedKey = '';
     }
@@ -751,6 +814,7 @@ struct Index {
     .backgroundColor('rgba(255, 255, 255, 0.12)')
     .backdropBlur(24)
     .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
+    .rotate({ angle: this.uiRotation })
   }
 
   @Builder
@@ -758,43 +822,25 @@ struct Index {
     Row({ space: 8 }) {
       this.statusPill()
       Blank()
-      Column({ space: 8 }) {
-        Button('翻转')
-          .height(32)
-          .fontSize(12)
-          .fontColor('#FFFFFF')
-          .backgroundColor('rgba(255, 255, 255, 0.12)')
-          .borderRadius(16)
-          .backdropBlur(24)
-          .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
-          .visualEffect(this.glow('flip'))
-          .animation({ duration: 300, curve: Curve.Smooth })
-          .onTouch((event: TouchEvent) => {
-            this.onGlowTouch('flip', event);
-          })
-          .onClick(() => {
-            this.switchCamera();
-          })
-        Button(this.flashLabel === '关' ? '闪光灯' : `闪光灯·${this.flashLabel}`)
-          .height(32)
-          .fontSize(12)
-          .fontColor('#FFFFFF')
-          .backgroundColor('rgba(255, 255, 255, 0.12)')
-          .borderRadius(16)
-          .backdropBlur(24)
-          .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
-          .opacity(this.hasFlash ? 1 : 0)
-          .visualEffect(this.glow('flash'))
-          .animation({ duration: 260, curve: Curve.EaseInOut })
-          .enabled(this.hasFlash)
-          .onTouch((event: TouchEvent) => {
-            this.onGlowTouch('flash', event);
-          })
-          .onClick(() => {
-            this.toggleFlash();
-          })
-      }
-      .alignItems(HorizontalAlign.End)
+      Button(this.flashLabel === '关' ? '闪光灯' : `闪光灯·${this.flashLabel}`)
+        .height(32)
+        .fontSize(12)
+        .fontColor('#FFFFFF')
+        .backgroundColor('rgba(255, 255, 255, 0.12)')
+        .borderRadius(16)
+        .backdropBlur(24)
+        .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
+        .opacity(this.hasFlash ? 1 : 0)
+        .visualEffect(this.glow('flash'))
+        .animation({ duration: 260, curve: Curve.EaseInOut })
+        .enabled(this.hasFlash)
+        .onTouch((event: TouchEvent) => {
+          this.onGlowTouch('flash', event);
+        })
+        .onClick(() => {
+          this.toggleFlash();
+        })
+        .rotate({ angle: this.uiRotation })
     }
     .alignItems(VerticalAlign.Top)
     .width('100%')
@@ -877,6 +923,30 @@ struct Index {
             this.draggingText = false;
             this.persistSettings();
           }),
+        RotationGesture({ fingers: 2, angle: 5 })
+          .onActionStart(() => {
+            this.rotateStartAngle = this.wmRotation;
+            this.draggingText = true;
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            this.wmRotation = WmUtils.clamp(this.rotateStartAngle + event.angle, -180, 180);
+          })
+          .onActionEnd(() => {
+            this.draggingText = false;
+            this.persistSettings();
+          }),
+        PinchGesture({ fingers: 2, distance: 5 })
+          .onActionStart(() => {
+            this.scaleStartValue = this.wmScale;
+            this.draggingText = true;
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            this.wmScale = WmUtils.clamp(this.scaleStartValue * event.scale, 0.5, 3);
+          })
+          .onActionEnd(() => {
+            this.draggingText = false;
+            this.persistSettings();
+          }),
         LongPressGesture({ repeat: false, duration: 500 })
           .onAction(() => {
             this.openWatermarkMenu();
@@ -938,6 +1008,7 @@ struct Index {
           .height(28)
           .fontSize(12)
           .onClick(() => {
+            Haptics.tap();
             this.refreshLocation();
           })
       }
@@ -945,6 +1016,7 @@ struct Index {
       .padding({ left: 12, right: 12, top: 8, bottom: 8 })
       .borderRadius(8)
       .backgroundColor('rgba(0, 0, 0, 0.5)')
+      .rotate({ angle: this.uiRotation })
     }
   }
 
@@ -981,9 +1053,28 @@ struct Index {
   @Builder
   private bottomBar() {
     Row() {
-      Column()
-        .width(64)
-        .height(44)
+      Column() {
+        Text('⟳')
+          .fontSize(20)
+          .fontColor('#FFFFFF')
+                  .offset({ x: 1, y: -2 })
+      }
+      .width(44)
+      .height(44)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(8)
+      .backgroundColor('rgba(255, 255, 255, 0.08)')
+      .backdropBlur(20)
+      .border({ width: 1, color: 'rgba(255, 255, 255, 0.18)' })
+      .visualEffect(this.glow('flip'))
+      .animation({ duration: 300, curve: Curve.Smooth })
+      .rotate({ angle: this.uiRotation })
+      .onTouch((event: TouchEvent) => {
+        this.onGlowTouch('flip', event);
+      })
+      .onClick(() => {
+        this.switchCamera();
+      })
       Blank()
       this.shutter()
       Blank()
@@ -998,9 +1089,10 @@ struct Index {
                 .borderRadius(8)
             } else {
               Column() {
-                Text('图')
-                  .fontSize(12)
+                Text('▦')
+                  .fontSize(20)
                   .fontColor('#FFFFFF')
+          .offset({ x: 1, y: -2 })
               }
               .width(44)
               .height(44)
@@ -1028,6 +1120,7 @@ struct Index {
       }
       .width(44)
       .height(44)
+      .rotate({ angle: this.uiRotation })
     }
     .width('100%')
     .constraintSize({ maxWidth: 560 })
@@ -1103,20 +1196,29 @@ struct Index {
       this.onPreviewClick(event);
     })
     .gesture(
-      PinchGesture({ fingers: 2, distance: 5 })
-        .onActionStart(() => {
-          this.stopZoomAnimation();
-          this.pinchStartZoom = this.zoomRatio;
-        })
-        .onActionUpdate((event: GestureEvent) => {
-          if (this.zoomMax <= this.zoomMin) {
-            return;
-          }
-          this.applyZoom(this.pinchStartZoom * event.scale);
-        })
-        .onActionEnd(() => {
-          this.applyZoom(this.zoomRatio);
-        })
+      GestureGroup(GestureMode.Parallel,
+        PinchGesture({ fingers: 2, distance: 5 })
+          .onActionStart(() => {
+            this.stopZoomAnimation();
+            this.pinchStartZoom = this.zoomRatio;
+          })
+          .onActionUpdate((event: GestureEvent) => {
+            if (this.zoomMax <= this.zoomMin) {
+              return;
+            }
+            this.applyZoom(this.pinchStartZoom * event.scale);
+          })
+          .onActionEnd(() => {
+            this.applyZoom(this.zoomRatio);
+          }),
+        SwipeGesture({ fingers: 1, direction: SwipeDirection.Horizontal })
+          .onAction((event: GestureEvent) => {
+            if (Math.abs(event.angle) > 90) {
+              Haptics.tap();
+              this.switchCamera();
+            }
+          })
+      )
     )
   }
 
@@ -1159,6 +1261,7 @@ struct Index {
             .height(28)
             .position({ x: this.barStopX(ratio) - 14, y: 4 })
             .onClick(() => {
+              Haptics.tap();
               this.animateZoomTo(ratio);
             })
           }, (ratio: number) => `preset_dot_${ratio}`)
@@ -1201,7 +1304,9 @@ struct Index {
               .fontSize(12)
               .fontColor(this.isPresetActive(ratio) ? '#FFFFFF' : '#A0A0A5')
               .fontWeight(this.isPresetActive(ratio) ? FontWeight.Medium : FontWeight.Normal)
+              .rotate({ angle: this.uiRotation })
               .onClick(() => {
+                Haptics.tap();
                 this.animateZoomTo(ratio);
               })
           }, (ratio: number) => `preset_${ratio}`)
@@ -1257,7 +1362,9 @@ struct Index {
             .backgroundColor('#000000')
           Button('关闭')
             .position({ x: '85%', y: 24 })
+            .rotate({ angle: this.uiRotation })
             .onClick(() => {
+              Haptics.tap();
               this.showRecent = false;
             })
         }
@@ -1273,6 +1380,7 @@ struct Index {
             .height('100%')
             .backgroundColor('rgba(0, 0, 0, 0.45)')
             .onClick(() => {
+              Haptics.tap();
               this.closeAlbum();
             })
             .transition(TransitionEffect.OPACITY.animation({ duration: 200 }))
@@ -1314,6 +1422,7 @@ struct Index {
             .height('100%')
             .backgroundColor('rgba(0, 0, 0, 0.45)')
             .onClick(() => {
+              Haptics.tap();
               this.closeWatermarkMenu();
             })
             .transition(TransitionEffect.OPACITY.animation({ duration: 200 }))
@@ -1358,13 +1467,32 @@ struct Index {
       }
 
       if (this.splashVisible) {
-        Stack() {
+        Stack({ alignContent: Alignment.Center }) {
+          Stack()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('rgba(18, 18, 20, 0.35)')
+            .backdropBlur(this.splashBlur)
+            .opacity(this.splashOpacity)
+          Image($r('app.media.splash_icon'))
+            .width(96)
+            .height(96)
+            .borderRadius(22)
+            .shadow({ radius: 18, color: 'rgba(0, 0, 0, 0.45)', offsetX: 0, offsetY: 6 })
+            .scale({ x: this.splashIconScale, y: this.splashIconScale })
+            .opacity(this.splashIconOpacity)
+            .onAppear(() => {
+              this.getUIContext().animateTo({
+                duration: 460,
+                curve: curves.springMotion(0.5, 0.86)
+              }, () => {
+                this.splashIconScale = 1;
+                this.splashIconOpacity = 1;
+              });
+            })
         }
         .width('100%')
         .height('100%')
-        .backgroundColor('rgba(18, 18, 20, 0.35)')
-        .backdropBlur(this.splashBlur)
-        .opacity(this.splashOpacity)
         .hitTestBehavior(HitTestMode.None)
       }
     }

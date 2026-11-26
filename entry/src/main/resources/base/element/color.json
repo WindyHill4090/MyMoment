@@ -1,10 +1,6 @@
 ﻿{
   "color": [
     {
-      "name": "start_window_background",
-      "value": "#FFFFFF"
-    },
-    {
       "name": "page_bg",
       "value": "#F1F3F5"
     },

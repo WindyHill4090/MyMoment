@@ -1,4 +1,4 @@
-import { camera } from '@kit.CameraKit';
+﻿import { camera } from '@kit.CameraKit';
 import { image } from '@kit.ImageKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -26,9 +26,23 @@ export class CameraController {
   private capturing: boolean = false;
   private running: boolean = false;
   private pendingCapture: CapturePending | undefined = undefined;
+  private smoothZoomListener: ((duration: number) => void) | undefined = undefined;
+  private smoothZoomTimer: number = -1;
 
-  onError: (message: string) => void = () => {};
-  onStarted: () => void = () => {};
+  private onSmoothZoomInfo = (err: BusinessError, info: camera.SmoothZoomInfo): void => {
+    if (err && err.code !== 0) {
+      return;
+    }
+    const callback = this.smoothZoomListener;
+    this.smoothZoomListener = undefined;
+    if (this.smoothZoomTimer >= 0) {
+      clearTimeout(this.smoothZoomTimer);
+      this.smoothZoomTimer = -1;
+    }
+    if (callback !== undefined) {
+      callback(info.duration > 0 ? info.duration : 300);
+    }
+  };
 
   get currentPosition(): camera.CameraPosition {
     return this.position;
@@ -93,6 +107,10 @@ export class CameraController {
     }
     if (this.session !== undefined) {
       try {
+        this.session.off('smoothZoomInfoAvailable', this.onSmoothZoomInfo);
+      } catch (e) {
+      }
+      try {
         await this.session.stop();
       } catch (e) {
       }
@@ -126,6 +144,11 @@ export class CameraController {
     this.previewOutput = undefined;
     this.photoOutput = undefined;
     this.manager = undefined;
+    this.smoothZoomListener = undefined;
+    if (this.smoothZoomTimer >= 0) {
+      clearTimeout(this.smoothZoomTimer);
+      this.smoothZoomTimer = -1;
+    }
   }
 
   hasFlash(): boolean {
@@ -150,17 +173,6 @@ export class CameraController {
     }
   }
 
-  getZoomRatio(): number {
-    if (this.session === undefined || !this.running) {
-      return 1;
-    }
-    try {
-      return this.session.getZoomRatio();
-    } catch (e) {
-      return 1;
-    }
-  }
-
   setZoomRatio(ratio: number): void {
     if (this.session === undefined || !this.running) {
       return;
@@ -181,6 +193,47 @@ export class CameraController {
     } catch (e) {
     }
   }
+
+  smoothZoomTo(ratio: number, onDuration: (duration: number) => void): boolean {
+    if (this.session === undefined || !this.running) {
+      return false;
+    }
+    try {
+      const range = this.session.getZoomRatioRange();
+      if (range.length < 2) {
+        return false;
+      }
+      let target = ratio;
+      if (target < range[0]) {
+        target = range[0];
+      }
+      if (target > range[range.length - 1]) {
+        target = range[range.length - 1];
+      }
+      this.smoothZoomListener = onDuration;
+      if (this.smoothZoomTimer >= 0) {
+        clearTimeout(this.smoothZoomTimer);
+      }
+      this.smoothZoomTimer = setTimeout(() => {
+        this.smoothZoomTimer = -1;
+        const callback = this.smoothZoomListener;
+        this.smoothZoomListener = undefined;
+        if (callback !== undefined) {
+          callback(300);
+        }
+      }, 80);
+      this.session.setSmoothZoom(target, camera.SmoothZoomMode.NORMAL);
+      return true;
+    } catch (e) {
+      this.smoothZoomListener = undefined;
+      if (this.smoothZoomTimer >= 0) {
+        clearTimeout(this.smoothZoomTimer);
+        this.smoothZoomTimer = -1;
+      }
+      return false;
+    }
+  }
+
 
   triggerFocus(): void {
     if (this.session === undefined || !this.running) {
@@ -205,10 +258,6 @@ export class CameraController {
       }
     } catch (e) {
     }
-  }
-
-  getFlashMode(): camera.FlashMode {
-    return this.flashMode;
   }
 
   toggleFlash(): camera.FlashMode {
@@ -298,10 +347,13 @@ export class CameraController {
     session.addOutput(photoOutput);
     await session.commitConfig();
     await session.start();
+    try {
+      session.on('smoothZoomInfoAvailable', this.onSmoothZoomInfo);
+    } catch (e) {
+    }
 
     this.applyFlash();
     this.running = true;
-    this.onStarted();
   }
 
   private setFlashMode(mode: camera.FlashMode): void {

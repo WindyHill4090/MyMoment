@@ -14,6 +14,7 @@ import {
 } from '../watermark/WmSettingsStore';
 import { WmLayout } from '../watermark/WmLayout';
 import { ConfirmPageParams } from './PageParams';
+import { Haptics } from '../utils/Haptics';
 
 @Entry
 @Component
@@ -365,6 +366,7 @@ struct ConfirmPage {
         .backdropBlur(24)
         .border({ width: 1, color: $r('app.color.glass_border') })
         .onClick(() => {
+          Haptics.tap();
           this.retake();
         })
       if (!this.saved) {
@@ -373,6 +375,7 @@ struct ConfirmPage {
             .width('100%')
             .height(48)
             .onClick((event: ClickEvent, result: SaveButtonOnClickResult) => {
+              Haptics.tap();
               if (result !== SaveButtonOnClickResult.SUCCESS) {
                 this.getUIContext().getPromptAction().showToast({ message: '未获得保存授权' });
                 return;
