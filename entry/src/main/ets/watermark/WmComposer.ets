@@ -22,6 +22,7 @@ export class WmCompositeInput {
   textColor: string = '#FFFFFF';
   timeText: string = '';
   addressText: string = '';
+  coordinateText: string = '';
   wmRatioX: number = 0.03;
   wmRatioY: number = 0.72;
   logoRatioX: number = 0.03;
@@ -72,6 +73,13 @@ export class WmComposer {
         line.color = input.textColor;
         lines.push(line);
       }
+    }
+    if (input.coordinateText.length > 0) {
+      const line = new WmTextLine();
+      line.text = input.coordinateText;
+      line.fontSize = fixedFontSize;
+      line.color = input.textColor;
+      lines.push(line);
     }
     if (input.timeText.length > 0) {
       const line = new WmTextLine();

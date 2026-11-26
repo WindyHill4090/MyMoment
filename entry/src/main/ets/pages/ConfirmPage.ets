@@ -26,6 +26,7 @@ struct ConfirmPage {
   @State saved: boolean = false;
   @State timeStr: string = '';
   @State addressStr: string = '位置未获取';
+  @State coordText: string = '';
   @State logoType: WmLogoType = WmLogoType.TEXT;
   @State logoUri: string = '';
   @State customText: string = '';
@@ -84,6 +85,7 @@ struct ConfirmPage {
     if (params.addressText.length > 0) {
       this.addressStr = params.addressText;
     }
+    this.coordText = params.coordinateText;
     this.loadPhoto();
   }
 
@@ -160,6 +162,7 @@ struct ConfirmPage {
       input.textColor = this.textColor;
       input.timeText = this.timeStr;
       input.addressText = this.addressStr;
+      input.coordinateText = this.coordText;
       input.wmRatioX = this.wmRatioX;
       input.wmRatioY = this.wmRatioY;
       input.logoRatioX = this.logoRatioX;
@@ -201,6 +204,13 @@ struct ConfirmPage {
         .constraintSize({ maxWidth: this.areaW * WmLayout.ADDRESS_MAX_WIDTH_RATIO * this.wmScale })
         .fontColor(this.textColor)
         .maxLines(3)
+      if (this.coordText.length > 0) {
+        Text(this.coordText)
+          .fontSize(this.areaW * WmLayout.FIXED_FONT_RATIO * this.wmScale)
+          .lineHeight(this.areaW * WmLayout.FIXED_FONT_RATIO * WmLayout.LINE_HEIGHT_RATIO * this.wmScale)
+          .fontColor(this.textColor)
+          .maxLines(1)
+      }
       if (this.timeStr.length > 0) {
         Text(this.timeStr)
           .fontSize(this.areaW * WmLayout.FIXED_FONT_RATIO * this.wmScale)
@@ -403,7 +413,7 @@ struct ConfirmPage {
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 16, right: 16, top: 8, bottom: 24 })
+    .padding({ left: 16, right: 16, top: 8, bottom: 32 })
     .backgroundColor($r('app.color.page_bg'))
   }
 }

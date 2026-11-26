@@ -1,4 +1,5 @@
-﻿import { router, curves } from '@kit.ArkUI';
+﻿import { router, curves, display } from '@kit.ArkUI';
+import { displaySync } from '@kit.ArkGraphics2D';
 import { hdsEffect } from '@kit.UIDesignKit';
 import { camera } from '@kit.CameraKit';
 import { fileUri } from '@kit.CoreFileKit';
@@ -20,11 +21,29 @@ import { SettingsPanel } from '../components/SettingsPanel';
 import { AlbumPanel } from '../components/AlbumPanel';
 import { ConfirmPageParams } from './PageParams';
 
+interface FlyItemState {
+  scale: number;
+  opacity: number;
+  offsetX: number;
+  offsetY: number;
+  blur: number;
+}
+
+function createFlyStates(): Array<FlyItemState> {
+  const states: Array<FlyItemState> = [];
+  for (let i = 0; i < 4; i++) {
+    const state: FlyItemState = { scale: 0.2, opacity: 0, offsetX: 0, offsetY: 0, blur: 20 };
+    states.push(state);
+  }
+  return states;
+}
+
 @Entry
 @Component
 struct Index {
   @State locationState: string = '正在获取位置...';
   @State addressStr: string = '';
+  @State coordinateStr: string = '';
   @State logoType: WmLogoType = WmLogoType.TEXT;
   @State logoPath: string = '';
   @State customText: string = '';
@@ -48,6 +67,7 @@ struct Index {
   @State cameraError: string = '';
   @State flashLabel: string = '关';
   @State hasFlash: boolean = false;
+  @State zoomBarFading: boolean = false;
   @State isFront: boolean = false;
   @State shooting: boolean = false;
   @State draggingText: boolean = false;
@@ -57,10 +77,17 @@ struct Index {
   @State previewUri: string = '';
   @State showRecent: boolean = false;
   @State showWatermarkMenu: boolean = false;
+  @State splashVisible: boolean = true;
+  @State splashOpacity: number = 1;
+  @State splashBlur: number = 50;
   @State showAlbum: boolean = false;
   @State zoomRatio: number = 1;
+  @State barW: number = 0;
   @State zoomMin: number = 1;
   @State zoomMax: number = 1;
+  @State rootW: number = 0;
+  @State rootH: number = 0;
+  @State flyStates: Array<FlyItemState> = createFlyStates();
 
   private appContext: Context | undefined = undefined;
   private xComponentController: XComponentController = new XComponentController();
@@ -75,8 +102,17 @@ struct Index {
   private logoDragStartX: number = 0;
   private logoDragStartY: number = 0;
   private pinchStartZoom: number = 1;
-  private lastZoomSent: number = 0;
+  private barStartProgress: number = 0;
+  private presetCache: Array<number> = [];
+  private presetKeyMin: number = -1;
+  private presetKeyMax: number = -1;
   private zoomAnimTimer: number = -1;
+  private zoomSync: displaySync.DisplaySync | undefined = undefined;
+  private splashTimer: number = -1;
+  private flyCenterX: Array<number> = [0, 0, 0, 0];
+  private flyCenterY: Array<number> = [0, 0, 0, 0];
+  private flyTimers: Array<number> = [];
+  private flyPlayed: boolean = false;
 
 
   aboutToAppear(): void {
@@ -87,12 +123,19 @@ struct Index {
     this.appContext = context;
     this.refreshLocation();
     this.requestCameraPermission();
+    this.splashTimer = setTimeout(() => {
+      this.dismissSplash();
+    }, 600);
   }
 
   onPageShow(): void {
     this.loadSettings();
     this.loadRecent();
     this.tryStartCamera();
+    if (AppStorage.get<boolean>('appReturnFromBackground') === true) {
+      AppStorage.setOrCreate('appReturnFromBackground', false);
+      this.replayFlyIn();
+    }
   }
 
   onPageHide(): void {
@@ -101,6 +144,104 @@ struct Index {
 
   aboutToDisappear(): void {
     this.pauseCamera();
+    this.stopFlyIn();
+    if (this.splashTimer >= 0) {
+      clearTimeout(this.splashTimer);
+      this.splashTimer = -1;
+    }
+  }
+
+  private dismissSplash(): void {
+    this.splashTimer = -1;
+    this.startFlyIn();
+    this.getUIContext().animateTo({
+      duration: 650,
+      curve: Curve.EaseOut,
+      onFinish: () => {
+        this.splashVisible = false;
+      }
+    }, () => {
+      this.splashOpacity = 0;
+      this.splashBlur = 0;
+    });
+  }
+
+  private recordFlyCenter(index: number, area: Area): void {
+    if (index < 0 || index >= this.flyCenterX.length) {
+      return;
+    }
+    if (Math.abs(this.flyStates[index].offsetX) > 0.5 || Math.abs(this.flyStates[index].offsetY) > 0.5) {
+      return;
+    }
+    this.flyCenterX[index] = Number(area.globalPosition.x) + Number(area.width) / 2;
+    this.flyCenterY[index] = Number(area.globalPosition.y) + Number(area.height) / 2;
+  }
+
+  private stopFlyIn(): void {
+    for (let i = 0; i < this.flyTimers.length; i++) {
+      clearTimeout(this.flyTimers[i]);
+    }
+    this.flyTimers = [];
+  }
+
+  private startFlyIn(): void {
+    if (this.flyPlayed) {
+      return;
+    }
+    this.flyPlayed = true;
+    const width = this.rootW > 0 ? this.rootW : 400;
+    const height = this.rootH > 0 ? this.rootH : 800;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const count = this.flyStates.length;
+    const initial: Array<FlyItemState> = [];
+    const distances: Array<number> = [];
+    for (let i = 0; i < count; i++) {
+      const itemX = this.flyCenterX[i] > 0 ? this.flyCenterX[i] : centerX;
+      const itemY = this.flyCenterY[i] > 0 ? this.flyCenterY[i] : centerY;
+      const dx = itemX - centerX;
+      const dy = itemY - centerY;
+      const state: FlyItemState = {
+        scale: 0.2,
+        opacity: 0,
+        offsetX: (centerX - itemX) * 0.65,
+        offsetY: (centerY - itemY) * 0.65,
+        blur: i === 1 ? 0 : 20
+      };
+      initial.push(state);
+      distances.push(Math.sqrt(dx * dx + dy * dy));
+    }
+    this.flyStates = initial;
+    const order: Array<number> = [];
+    for (let i = 0; i < count; i++) {
+      order.push(i);
+    }
+    order.sort((a: number, b: number) => distances[a] - distances[b]);
+    for (let rank = 0; rank < order.length; rank++) {
+      const index = order[rank];
+      const timer = setTimeout(() => {
+        this.getUIContext().animateTo({
+          duration: 520,
+          curve: curves.springMotion(0.5, 0.82)
+        }, () => {
+          const finalState: FlyItemState = {
+            scale: 1,
+            opacity: 1,
+            offsetX: 0,
+            offsetY: 0,
+            blur: 0
+          };
+          this.flyStates[index] = finalState;
+        });
+      }, 40 + rank * 40);
+      this.flyTimers.push(timer);
+    }
+  }
+
+  replayFlyIn(): void {
+    this.stopFlyIn();
+    this.flyPlayed = false;
+    this.startFlyIn();
   }
 
   private async requestCameraPermission(): Promise<void> {
@@ -182,16 +323,19 @@ struct Index {
       return;
     }
     this.locationState = '正在获取位置...';
-    const address = await WmLocationHelper.refreshAddress(this.appContext);
-    if (address === '定位未授权') {
+    const result = await WmLocationHelper.refreshLocation(this.appContext);
+    if (result.status === 'unauthorized') {
       this.locationState = '定位未授权';
       this.addressStr = '';
-    } else if (address === '位置获取失败') {
+      this.coordinateStr = '';
+    } else if (result.status === 'failed') {
       this.locationState = '位置获取失败';
       this.addressStr = '';
+      this.coordinateStr = '';
     } else {
       this.locationState = '定位成功';
-      this.addressStr = address;
+      this.addressStr = result.address;
+      this.coordinateStr = result.coordinate;
     }
   }
 
@@ -242,69 +386,113 @@ struct Index {
     this.zoomRatio = WmUtils.clamp(this.zoomRatio, this.zoomMin, this.zoomMax);
   }
 
-  private applyZoom(ratio: number, force: boolean = false): void {
-    if (ratio < this.zoomMin) {
-      this.getUIContext().getPromptAction().showToast({ message: '当前设备不支持广角 0.6 倍' });
-      return;
-    }
+  private applyZoom(ratio: number): void {
     const target = WmUtils.clamp(ratio, this.zoomMin, this.zoomMax);
     this.zoomRatio = target;
-    const now = Date.now();
-    if (force || now - this.lastZoomSent >= 40) {
-      this.lastZoomSent = now;
-      this.cameraController.setZoomRatio(target);
-    }
+    this.cameraController.setZoomRatio(target);
   }
 
   private stopZoomAnimation(): void {
+    if (this.zoomSync !== undefined) {
+      try {
+        this.zoomSync.stop();
+      } catch (e) {
+      }
+      this.zoomSync = undefined;
+    }
     if (this.zoomAnimTimer >= 0) {
       clearInterval(this.zoomAnimTimer);
       this.zoomAnimTimer = -1;
     }
   }
 
+  private zoomEase(progress: number): number {
+    return progress * progress * progress * (progress * (progress * 6 - 15) + 10);
+  }
+
+  private pushZoomFrame(value: number): void {
+    this.zoomRatio = value;
+    this.cameraController.setZoomRatio(value);
+  }
+
   private animateZoomTo(ratio: number): void {
-    if (ratio < this.zoomMin) {
-      this.getUIContext().getPromptAction().showToast({ message: '当前设备不支持广角 0.6 倍' });
-      return;
-    }
     const dest = WmUtils.clamp(ratio, this.zoomMin, this.zoomMax);
     this.stopZoomAnimation();
     const start = this.zoomRatio;
     if (Math.abs(dest - start) < 0.01) {
-      this.applyZoom(dest, true);
+      this.applyZoom(dest);
       return;
     }
     const delta = Math.abs(dest - start);
-    const duration = Math.round(WmUtils.clamp(180 + delta * 90, 180, 520));
+    const durationMs = Math.round(WmUtils.clamp(180 + delta * 90, 180, 520));
+    const durationNs = durationMs * 1000000;
+    let fps = 60;
+    try {
+      fps = WmUtils.clamp(Math.round(display.getDefaultDisplaySync().refreshRate), 60, 120);
+    } catch (e) {
+      fps = 60;
+    }
+    try {
+      const sync = displaySync.create();
+      this.zoomSync = sync;
+      sync.setExpectedFrameRateRange({ expected: fps, min: 0, max: fps });
+      let startTs = -1;
+      sync.on('frame', (info: displaySync.IntervalInfo) => {
+        if (startTs < 0) {
+          startTs = info.timestamp;
+        }
+        const progress = WmUtils.clamp((info.timestamp - startTs) / durationNs, 0, 1);
+        const value = start + (dest - start) * this.zoomEase(progress);
+        this.pushZoomFrame(value);
+        if (progress >= 1) {
+          this.stopZoomAnimation();
+          this.pushZoomFrame(dest);
+        }
+      });
+      sync.start();
+      return;
+    } catch (e) {
+      this.zoomSync = undefined;
+    }
     const startTime = Date.now();
+    const interval = Math.max(6, Math.round(1000 / fps));
     this.zoomAnimTimer = setInterval(() => {
-      const progress = WmUtils.clamp((Date.now() - startTime) / duration, 0, 1);
-      const eased = progress * progress * progress * (progress * (progress * 6 - 15) + 10);
-      const value = start + (dest - start) * eased;
-      this.zoomRatio = value;
-      this.cameraController.setZoomRatio(value);
+      const progress = WmUtils.clamp((Date.now() - startTime) / durationMs, 0, 1);
+      const value = start + (dest - start) * this.zoomEase(progress);
+      this.pushZoomFrame(value);
       if (progress >= 1) {
         this.stopZoomAnimation();
-        this.zoomRatio = dest;
-        this.cameraController.setZoomRatio(dest);
+        this.pushZoomFrame(dest);
       }
-    }, 16);
+    }, interval);
   }
 
   private zoomPresets(): Array<number> {
-    const presets: Array<number> = [0.6];
-    const maxInteger = Math.floor(this.zoomMax);
-    for (let i = 1; i <= maxInteger && i <= 6; i++) {
-      presets.push(i);
+    if (this.presetKeyMin === this.zoomMin && this.presetKeyMax === this.zoomMax &&
+      this.presetCache.length > 0) {
+      return this.presetCache;
     }
-    if (presets.length === 1) {
-      presets.push(1);
+    const presets: Array<number> = [];
+    if (this.zoomMin < 0.999) {
+      presets.push(this.zoomMin);
     }
+    presets.push(1);
+    const levels: Array<number> = [2, 4, 10];
+    for (let i = 0; i < levels.length; i++) {
+      if (this.zoomMax >= levels[i] - 0.001) {
+        presets.push(levels[i]);
+      }
+    }
+    this.presetCache = presets;
+    this.presetKeyMin = this.zoomMin;
+    this.presetKeyMax = this.zoomMax;
     return presets;
   }
 
   private presetLabel(ratio: number): string {
+    if (this.zoomMin < 0.999 && Math.abs(ratio - this.zoomMin) < 0.001) {
+      return 'W';
+    }
     if (ratio === Math.floor(ratio)) {
       return `X${ratio}`;
     }
@@ -327,6 +515,60 @@ struct Index {
 
   private isPresetActive(ratio: number): boolean {
     return this.nearestPreset() === ratio;
+  }
+
+  private barFillWidth(): number {
+    if (this.barW <= 0) {
+      return 0;
+    }
+    const travel = Math.max(0, this.barW - 28);
+    return Math.min(this.barW, this.barProgress() * travel + 14);
+  }
+
+  private barStopX(ratio: number): number {
+    const presets = this.zoomPresets();
+    if (presets.length <= 1 || this.barW <= 0) {
+      return 14;
+    }
+    const index = presets.indexOf(ratio);
+    if (index < 0) {
+      return 14;
+    }
+    const travel = Math.max(0, this.barW - 28);
+    return (index / (presets.length - 1)) * travel + 14;
+  }
+
+  private barProgress(): number {
+    const presets = this.zoomPresets();
+    if (presets.length <= 1) {
+      return 0;
+    }
+    if (this.zoomRatio <= presets[0]) {
+      return 0;
+    }
+    for (let i = 0; i < presets.length - 1; i++) {
+      const from = presets[i];
+      const to = presets[i + 1];
+      if (this.zoomRatio <= to) {
+        const local = WmUtils.clamp((this.zoomRatio - from) / (to - from), 0, 1);
+        return (i + local) / (presets.length - 1);
+      }
+    }
+    return 1;
+  }
+
+  private barRatioAt(progress: number): number {
+    const presets = this.zoomPresets();
+    if (presets.length === 0) {
+      return 1;
+    }
+    if (presets.length === 1) {
+      return presets[0];
+    }
+    const position = WmUtils.clamp(progress, 0, 1) * (presets.length - 1);
+    const index = Math.min(Math.floor(position), presets.length - 2);
+    const local = position - index;
+    return presets[index] + (presets[index + 1] - presets[index]) * local;
   }
 
   private glow(key: string): VisualEffect {
@@ -395,23 +637,39 @@ struct Index {
     }
   }
 
+  private fadeZoomBar(hidden: boolean): void {
+    this.getUIContext().animateTo({
+      duration: hidden ? 160 : 240,
+      curve: hidden ? Curve.EaseOut : Curve.EaseIn
+    }, () => {
+      this.zoomBarFading = hidden;
+    });
+  }
+
   private async switchCamera(): Promise<void> {
     if (!this.cameraRunning || this.cameraController.isCapturing) {
       return;
     }
     this.stopZoomAnimation();
     this.isFront = !this.isFront;
+    this.fadeZoomBar(true);
     try {
       await this.cameraController.switchCamera();
       this.hasFlash = this.cameraController.hasFlash();
-      this.zoomRatio = 1;
       this.cameraController.setZoomRatio(1);
       this.updateZoomRange();
+      this.getUIContext().animateTo({
+        duration: 220,
+        curve: Curve.EaseInOut
+      }, () => {
+        this.zoomRatio = 1;
+      });
     } catch (error) {
       this.cameraRunning = false;
       this.cameraReady = false;
       this.cameraError = '切换摄像头失败';
     }
+    this.fadeZoomBar(false);
   }
 
   private async shoot(): Promise<void> {
@@ -426,6 +684,7 @@ struct Index {
       params.photoPath = path;
       params.timeText = timeText;
       params.addressText = this.watermarkAddress();
+      params.coordinateText = this.coordinateStr;
       router.pushUrl({ url: 'pages/ConfirmPage', params: params });
     } catch (error) {
       const err = error as BusinessError;
@@ -499,7 +758,23 @@ struct Index {
     Row({ space: 8 }) {
       this.statusPill()
       Blank()
-      if (this.hasFlash) {
+      Column({ space: 8 }) {
+        Button('翻转')
+          .height(32)
+          .fontSize(12)
+          .fontColor('#FFFFFF')
+          .backgroundColor('rgba(255, 255, 255, 0.12)')
+          .borderRadius(16)
+          .backdropBlur(24)
+          .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
+          .visualEffect(this.glow('flip'))
+          .animation({ duration: 300, curve: Curve.Smooth })
+          .onTouch((event: TouchEvent) => {
+            this.onGlowTouch('flip', event);
+          })
+          .onClick(() => {
+            this.switchCamera();
+          })
         Button(this.flashLabel === '关' ? '闪光灯' : `闪光灯·${this.flashLabel}`)
           .height(32)
           .fontSize(12)
@@ -508,8 +783,10 @@ struct Index {
           .borderRadius(16)
           .backdropBlur(24)
           .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
+          .opacity(this.hasFlash ? 1 : 0)
           .visualEffect(this.glow('flash'))
-          .animation({ duration: 300, curve: Curve.Smooth })
+          .animation({ duration: 260, curve: Curve.EaseInOut })
+          .enabled(this.hasFlash)
           .onTouch((event: TouchEvent) => {
             this.onGlowTouch('flash', event);
           })
@@ -517,26 +794,19 @@ struct Index {
             this.toggleFlash();
           })
       }
-      Button('翻转')
-        .height(32)
-        .fontSize(12)
-        .fontColor('#FFFFFF')
-        .backgroundColor('rgba(255, 255, 255, 0.12)')
-        .borderRadius(16)
-        .backdropBlur(24)
-        .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
-        .visualEffect(this.glow('flip'))
-        .animation({ duration: 300, curve: Curve.Smooth })
-        .onTouch((event: TouchEvent) => {
-          this.onGlowTouch('flip', event);
-        })
-        .onClick(() => {
-          this.switchCamera();
-        })
+      .alignItems(HorizontalAlign.End)
     }
+    .alignItems(VerticalAlign.Top)
     .width('100%')
     .constraintSize({ maxWidth: 560 })
-    .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+    .padding({ left: 16, right: 16, top: 14, bottom: 8 })
+    .translate({ x: this.flyStates[0].offsetX, y: this.flyStates[0].offsetY })
+    .scale({ x: this.flyStates[0].scale, y: this.flyStates[0].scale })
+    .opacity(this.flyStates[0].opacity)
+    .blur(this.flyStates[0].blur)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      this.recordFlyCenter(0, newArea);
+    })
   }
 
   @Builder
@@ -548,6 +818,13 @@ struct Index {
         .constraintSize({ maxWidth: this.areaW * WmLayout.ADDRESS_MAX_WIDTH_RATIO * this.wmScale })
         .fontColor(this.textColor)
         .maxLines(3)
+      if (this.coordinateStr.length > 0) {
+        Text(this.coordinateStr)
+          .fontSize(this.areaW * WmLayout.FIXED_FONT_RATIO * this.wmScale)
+          .lineHeight(this.areaW * WmLayout.FIXED_FONT_RATIO * WmLayout.LINE_HEIGHT_RATIO * this.wmScale)
+          .fontColor(this.textColor)
+          .maxLines(1)
+      }
       TextClock()
         .format('yyyy-MM-dd HH:mm:ss')
         .fontSize(this.areaW * WmLayout.FIXED_FONT_RATIO * this.wmScale)
@@ -754,7 +1031,14 @@ struct Index {
     }
     .width('100%')
     .constraintSize({ maxWidth: 560 })
-    .padding({ left: 24, right: 24, top: 8, bottom: 24 })
+    .padding({ left: 24, right: 24, top: 8, bottom: 36 })
+    .translate({ x: this.flyStates[3].offsetX, y: this.flyStates[3].offsetY })
+    .scale({ x: this.flyStates[3].scale, y: this.flyStates[3].scale })
+    .opacity(this.flyStates[3].opacity)
+    .blur(this.flyStates[3].blur)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      this.recordFlyCenter(3, newArea);
+    })
   }
 
   private previewWidth(): number {
@@ -831,7 +1115,7 @@ struct Index {
           this.applyZoom(this.pinchStartZoom * event.scale);
         })
         .onActionEnd(() => {
-          this.applyZoom(this.zoomRatio, true);
+          this.applyZoom(this.zoomRatio);
         })
     )
   }
@@ -850,35 +1134,92 @@ struct Index {
   @Builder
   private zoomBar() {
     if (this.cameraReady && this.zoomMax > this.zoomMin) {
-      Scroll() {
-        Row({ space: 10 }) {
+      Column({ space: 6 }) {
+        Stack({ alignContent: Alignment.Start }) {
+          Row()
+            .width('100%')
+            .height(36)
+            .borderRadius(18)
+            .backgroundColor('rgba(255, 255, 255, 0.12)')
+            .backdropBlur(24)
+            .border({ width: 1, color: 'rgba(255, 255, 255, 0.2)' })
+          Row()
+            .width(this.barFillWidth())
+            .height(36)
+            .borderRadius(18)
+            .backgroundColor('rgba(255, 255, 255, 0.3)')
           ForEach(this.zoomPresets(), (ratio: number) => {
-            Button(this.presetLabel(ratio))
-              .height(40)
-              .width(64)
-              .fontSize(ratio < 1 ? 13 : 15)
-              .fontColor(this.isPresetActive(ratio) ? '#000000' : '#FFFFFF')
-              .backgroundColor(this.isPresetActive(ratio) ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 255, 255, 0.14)')
-              .borderRadius(20)
-              .backdropBlur(24)
-              .border({
-                width: 1,
-                color: this.isPresetActive(ratio) ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.22)'
-              })
+            Stack() {
+              Circle()
+                .width(6)
+                .height(6)
+                .fill('rgba(255, 255, 255, 0.65)')
+            }
+            .width(28)
+            .height(28)
+            .position({ x: this.barStopX(ratio) - 14, y: 4 })
+            .onClick(() => {
+              this.animateZoomTo(ratio);
+            })
+          }, (ratio: number) => `preset_dot_${ratio}`)
+          Circle()
+            .width(28)
+            .height(28)
+            .fill('rgba(255, 255, 255, 0.92)')
+            .shadow({ radius: 6, color: 'rgba(0, 0, 0, 0.35)', offsetX: 0, offsetY: 2 })
+            .position({ x: this.barProgress() * Math.max(0, this.barW - 28), y: 4 })
+        }
+        .width('100%')
+        .height(36)
+        .onAreaChange((_oldArea: Area, newArea: Area) => {
+          this.barW = Number(newArea.width);
+        })
+        .gesture(
+          PanGesture({ fingers: 1 })
+            .onActionStart(() => {
+              this.stopZoomAnimation();
+              this.barStartProgress = this.barProgress();
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              const usable = Math.max(1, this.barW - 28);
+              const progress = WmUtils.clamp(this.barStartProgress + event.offsetX / usable, 0, 1);
+              this.applyZoom(this.barRatioAt(progress));
+            })
+            .onActionEnd(() => {
+              const presets = this.zoomPresets();
+              if (presets.length === 0) {
+                return;
+              }
+              const index = Math.round(this.barProgress() * (presets.length - 1));
+              this.animateZoomTo(presets[Math.min(index, presets.length - 1)]);
+            })
+        )
+
+        Row() {
+          ForEach(this.zoomPresets(), (ratio: number) => {
+            Text(this.presetLabel(ratio))
+              .fontSize(12)
+              .fontColor(this.isPresetActive(ratio) ? '#FFFFFF' : '#A0A0A5')
+              .fontWeight(this.isPresetActive(ratio) ? FontWeight.Medium : FontWeight.Normal)
               .onClick(() => {
                 this.animateZoomTo(ratio);
               })
           }, (ratio: number) => `preset_${ratio}`)
         }
-        .constraintSize({ minWidth: '100%' })
-        .justifyContent(FlexAlign.Center)
-        .padding({ top: 6, left: 20, right: 20 })
+        .width('100%')
+        .justifyContent(FlexAlign.SpaceBetween)
+        .padding({ left: 6, right: 6 })
       }
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
       .width('100%')
-      .height(56)
       .constraintSize({ maxWidth: 560 })
+      .padding({ left: 20, right: 20, top: 4 })
+      .translate({ x: this.flyStates[2].offsetX, y: this.flyStates[2].offsetY })
+      .scale({ x: this.flyStates[2].scale, y: this.flyStates[2].scale })
+      .opacity(this.flyStates[2].opacity * (this.zoomBarFading ? 0 : 1))
+      .blur(this.flyStates[2].blur)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        this.recordFlyCenter(2, newArea);
+      })
     }
   }
 
@@ -893,9 +1234,13 @@ struct Index {
         .width('100%')
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
+        .translate({ x: this.flyStates[1].offsetX, y: this.flyStates[1].offsetY })
+        .scale({ x: this.flyStates[1].scale, y: this.flyStates[1].scale })
+        .opacity(this.flyStates[1].opacity)
         .onAreaChange((_oldArea: Area, newArea: Area) => {
           this.stageW = Number(newArea.width);
           this.stageH = Number(newArea.height);
+          this.recordFlyCenter(1, newArea);
         })
         this.zoomBar()
         this.bottomBar()
@@ -1011,9 +1356,24 @@ struct Index {
         .width('100%')
         .height('100%')
       }
+
+      if (this.splashVisible) {
+        Stack() {
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor('rgba(18, 18, 20, 0.35)')
+        .backdropBlur(this.splashBlur)
+        .opacity(this.splashOpacity)
+        .hitTestBehavior(HitTestMode.None)
+      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.camera_bg'))
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      this.rootW = Number(newArea.width);
+      this.rootH = Number(newArea.height);
+    })
   }
 }

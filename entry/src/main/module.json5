@@ -1,4 +1,4 @@
-{
+﻿{
   "module": {
     "name": "entry",
     "type": "entry",
@@ -49,10 +49,11 @@
         "name": "EntryAbility",
         "srcEntry": "./ets/entryability/EntryAbility.ets",
         "description": "$string:EntryAbility_desc",
-        "icon": "$media:layered_image",
+        "icon": "$media:app_icon",
         "label": "$string:EntryAbility_label",
-        "startWindowIcon": "$media:startIcon",
-        "startWindowBackground": "$color:start_window_background",
+        "startWindowIcon": "$media:splash_blank",
+        "startWindowBackground": "$color:camera_bg",
+        "orientation": "auto_rotation",
         "exported": true,
         "skills": [
           {

@@ -1,6 +1,15 @@
 import { abilityAccessCtrl, Context, Permissions } from '@kit.AbilityKit';
 import { geoLocationManager } from '@kit.LocationKit';
 
+/**
+ * 定位结果：状态、街道级地址、经纬度文本。
+ */
+export class WmLocationResult {
+  status: string = '';
+  address: string = '';
+  coordinate: string = '';
+}
+
 export class WmLocationHelper {
   private static readonly LOCATION_PERMISSIONS: Array<Permissions> =
     ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'];
@@ -22,17 +31,22 @@ export class WmLocationHelper {
     }
   }
 
-  static async refreshAddress(context: Context): Promise<string> {
+  static async refreshLocation(context: Context): Promise<WmLocationResult> {
+    const result = new WmLocationResult();
     const granted = await WmLocationHelper.ensurePermission(context);
     if (!granted) {
-      return '定位未授权';
+      result.status = 'unauthorized';
+      return result;
     }
     try {
       const location = await geoLocationManager.getCurrentLocation();
-      return await WmLocationHelper.resolveAddress(location.latitude, location.longitude);
+      result.coordinate = `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
+      result.address = await WmLocationHelper.resolveAddress(location.latitude, location.longitude);
+      result.status = 'ok';
     } catch (error) {
-      return '位置获取失败';
+      result.status = 'failed';
     }
+    return result;
   }
 
   private static async resolveAddress(latitude: number, longitude: number): Promise<string> {
@@ -47,15 +61,34 @@ export class WmLocationHelper {
         const addresses = await geoLocationManager.getAddressesFromLocation(request);
         if (addresses.length > 0) {
           const address = addresses[0];
-          const text = `${address.administrativeArea ?? ''}${address.locality ?? ''}` +
-            `${address.subLocality ?? ''}${address.roadName ?? ''}`;
+          const parts: Array<string> = [];
+          WmLocationHelper.appendPart(parts, address.administrativeArea);
+          WmLocationHelper.appendPart(parts, address.subAdministrativeArea);
+          WmLocationHelper.appendPart(parts, address.subLocality);
+          WmLocationHelper.appendPart(parts, address.roadName);
+          WmLocationHelper.appendPart(parts, address.subRoadName);
+          WmLocationHelper.appendPart(parts, address.premises);
+          const text = parts.join('');
           if (text.length > 0) {
             return text;
+          }
+          if (address.placeName !== undefined && address.placeName.length > 0) {
+            return address.placeName;
           }
         }
       }
     } catch (error) {
     }
-    return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    return '位置未获取';
+  }
+
+  private static appendPart(parts: Array<string>, value: string | undefined): void {
+    if (value === undefined || value.length === 0) {
+      return;
+    }
+    if (parts.length > 0 && parts[parts.length - 1] === value) {
+      return;
+    }
+    parts.push(value);
   }
 }
