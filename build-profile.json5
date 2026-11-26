@@ -1,56 +1,69 @@
 {
-  "app": {
-    "signingConfigs": [
+  app: {
+    signingConfigs: [
       {
-        "name": "default",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.cer",
-          "keyAlias": "debugKey",
-          "keyPassword": "0000001B003C6C28B93BF6B5F84996BEA12C23BE939F215BD233D852086351B07DAB1F1039C8A34B6823C7",
-          "profile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p12",
-          "storePassword": "0000001BC6734F3556E3472077FBEE5B9BFA719EDC0E8B5F10E5CA6969841EC2AC6BEB69873A72255B4B00"
-        }
-      }
-    ],
-    "products": [
-      {
-        "name": "default",
-        "signingConfig": "default",
-        "targetSdkVersion": "26.0.0",
-        "compatibleSdkVersion": "26.0.0",
-        "runtimeOS": "HarmonyOS",
-        "buildOption": {
-          "strictMode": {
-            "caseSensitiveCheck": true,
-            "useNormalizedOHMUrl": true
-          }
-        }
-      }
-    ],
-    "buildModeSet": [
-      {
-        "name": "debug",
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001B003C6C28B93BF6B5F84996BEA12C23BE939F215BD233D852086351B07DAB1F1039C8A34B6823C7',
+          profile: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p12',
+          storePassword: '0000001BC6734F3556E3472077FBEE5B9BFA719EDC0E8B5F10E5CA6969841EC2AC6BEB69873A72255B4B00',
+        },
       },
       {
-        "name": "release"
-      }
-    ]
+        name: 'default_release',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_Pa0KfrPvf36j8aGBfw2gGva3GhvQrgNSJV4RBxvCx9g_release=.cer',
+          keyAlias: 'releaseKey',
+          keyPassword: '0000001b66dd90f156a2c1668e3e1eb86220a26c08bfe47321871bec2b696d8639fb3f692b1dd2245876dd',
+          profile: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_Pa0KfrPvf36j8aGBfw2gGva3GhvQrgNSJV4RBxvCx9g_release=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_Pa0KfrPvf36j8aGBfw2gGva3GhvQrgNSJV4RBxvCx9g_release=.p12',
+          storePassword: '0000001b66dd90f156a2c1668e3e1eb86220a26c08bfe47321871bec2b696d8639fb3f692b1dd2245876dd',
+        },
+      },
+    ],
+    products: [
+      {
+        name: 'default',
+        signingConfig: 'default',
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '26.0.0',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
+      },
+      {
+        name: 'release',
+      },
+    ],
   },
-  "modules": [
+  modules: [
     {
-      "name": "entry",
-      "srcPath": "./entry",
-      "targets": [
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
         {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
-      ]
-    }
-  ]
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
 }
