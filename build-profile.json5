@@ -2,18 +2,18 @@
   app: {
     signingConfigs: [
       {
-        "name": "default",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.cer",
-          "keyAlias": "debugKey",
-          "keyPassword": "0000001B003C6C28B93BF6B5F84996BEA12C23BE939F215BD233D852086351B07DAB1F1039C8A34B6823C7",
-          "profile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_gg9D1nIXmi-2U5oqirxZ8M-FRGbktdt8Cq1TgJzA4Lg=.p12",
-          "storePassword": "0000001BC6734F3556E3472077FBEE5B9BFA719EDC0E8B5F10E5CA6969841EC2AC6BEB69873A72255B4B00"
-        }
-      }
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_Pa0KfrPvf36j8aGBfw2gGva3GhvQrgNSJV4RBxvCx9g=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001a32f5b222c0d4c1bd587ee9ff334ea6b153a1c98a01df297edc36992206b1a6ed2d116c2b3f1d',
+          profile: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_Pa0KfrPvf36j8aGBfw2gGva3GhvQrgNSJV4RBxvCx9g=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\myhma\\.ohos\\config\\default_MyMoment_Pa0KfrPvf36j8aGBfw2gGva3GhvQrgNSJV4RBxvCx9g=.p12',
+          storePassword: '0000001a32f5b222c0d4c1bd587ee9ff334ea6b153a1c98a01df297edc36992206b1a6ed2d116c2b3f1d',
+        },
+      },
     ],
     products: [
       {

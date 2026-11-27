@@ -120,6 +120,8 @@ struct Index {
   private flyCenterY: Array<number> = [0, 0, 0, 0];
   private flyTimers: Array<number> = [];
   private flyPlayed: boolean = false;
+  private lastFlipAt: number = 0;
+  private switching: boolean = false;
 
 
   aboutToAppear(): void {
@@ -665,7 +667,12 @@ struct Index {
     const centerX = this.wmRatioX * this.areaW + this.boxW / 2;
     const centerY = this.wmRatioY * this.areaH + this.boxH / 2;
     const half = Math.max(this.boxW, this.boxH) / 2 + 12;
-    return Math.abs(x - centerX) <= half && Math.abs(y - centerY) <= half;
+    const rad = -this.wmRotation * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const localX = (x - centerX) * cos - (y - centerY) * sin + centerX;
+    const localY = (x - centerX) * sin + (y - centerY) * cos + centerY;
+    return Math.abs(localX - centerX) <= half && Math.abs(localY - centerY) <= half;
   }
 
   private isInsideLogo(x: number, y: number): boolean {
@@ -710,29 +717,38 @@ struct Index {
   }
 
   private async switchCamera(): Promise<void> {
-    if (!this.cameraRunning || this.cameraController.isCapturing) {
+    if (!this.cameraRunning || this.cameraController.isCapturing || this.switching) {
       return;
     }
-    this.stopZoomAnimation();
-    this.isFront = !this.isFront;
-    this.fadeZoomBar(true);
-    try {
-      await this.cameraController.switchCamera();
-      this.hasFlash = this.cameraController.hasFlash();
-      this.cameraController.setZoomRatio(1);
-      this.updateZoomRange();
-      this.getUIContext().animateTo({
-        duration: 220,
-        curve: Curve.EaseInOut
-      }, () => {
-        this.zoomRatio = 1;
-      });
-    } catch (error) {
-      this.cameraRunning = false;
-      this.cameraReady = false;
-      this.cameraError = '切换摄像头失败';
+    if (Date.now() - this.lastFlipAt < 500) {
+      return;
     }
-    this.fadeZoomBar(false);
+    this.lastFlipAt = Date.now();
+    this.switching = true;
+    try {
+      this.stopZoomAnimation();
+      this.isFront = !this.isFront;
+      this.fadeZoomBar(true);
+      try {
+        await this.cameraController.switchCamera();
+        this.hasFlash = this.cameraController.hasFlash();
+        this.cameraController.setZoomRatio(1);
+        this.updateZoomRange();
+        this.getUIContext().animateTo({
+          duration: 220,
+          curve: Curve.EaseInOut
+        }, () => {
+          this.zoomRatio = 1;
+        });
+      } catch (error) {
+        this.cameraRunning = false;
+        this.cameraReady = false;
+        this.cameraError = '切换摄像头失败';
+      }
+      this.fadeZoomBar(false);
+    } finally {
+      this.switching = false;
+    }
   }
 
   private async shoot(): Promise<void> {
@@ -914,9 +930,12 @@ struct Index {
             }
             const maxX = this.boxW > 0 ? 1 - this.boxW / this.areaW : WmLayout.MAX_RATIO_X;
             const maxY = this.boxH > 0 ? 1 - this.boxH / this.areaH : WmLayout.MAX_RATIO_Y;
-            this.wmRatioX = WmUtils.clamp(this.textDragStartX + event.offsetX / this.areaW,
+            const rad = this.wmRotation * Math.PI / 180;
+            const dx = event.offsetX * Math.cos(rad) - event.offsetY * Math.sin(rad);
+            const dy = event.offsetX * Math.sin(rad) + event.offsetY * Math.cos(rad);
+            this.wmRatioX = WmUtils.clamp(this.textDragStartX + dx / this.areaW,
               0, Math.max(0, maxX));
-            this.wmRatioY = WmUtils.clamp(this.textDragStartY + event.offsetY / this.areaH,
+            this.wmRatioY = WmUtils.clamp(this.textDragStartY + dy / this.areaH,
               0, Math.max(0, maxY));
           })
           .onActionEnd(() => {

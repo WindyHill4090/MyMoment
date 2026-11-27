@@ -260,9 +260,12 @@ struct ConfirmPage {
           }
           const maxX = this.boxW > 0 ? 1 - this.boxW / this.areaW : WmLayout.MAX_RATIO_X;
           const maxY = this.boxH > 0 ? 1 - this.boxH / this.areaH : WmLayout.MAX_RATIO_Y;
-          this.wmRatioX = WmUtils.clamp(this.textDragStartX + event.offsetX / this.areaW,
+          const rad = this.wmRotation * Math.PI / 180;
+          const dx = event.offsetX * Math.cos(rad) - event.offsetY * Math.sin(rad);
+          const dy = event.offsetX * Math.sin(rad) + event.offsetY * Math.cos(rad);
+          this.wmRatioX = WmUtils.clamp(this.textDragStartX + dx / this.areaW,
             0, Math.max(0, maxX));
-          this.wmRatioY = WmUtils.clamp(this.textDragStartY + event.offsetY / this.areaH,
+          this.wmRatioY = WmUtils.clamp(this.textDragStartY + dy / this.areaH,
             0, Math.max(0, maxY));
         })
         .onActionEnd(() => {
